@@ -1,0 +1,64 @@
+{
+  "query": "SELECT id, path, name, isDirectory FROM workspace_files WHERE userId = 1 AND isDirectory = 0 ORDER BY path;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user VrZ44FfwW1QPGDs.cfb79470d9a5 --database TtPDG5HdzPsHRRy7GGvXzM --execute SELECT id, path, name, isDirectory FROM workspace_files WHERE userId = 1 AND isDirectory = 0 ORDER BY path;",
+  "rows": [
+    {
+      "id": "60009",
+      "path": "/project/data/analysis_report.md",
+      "name": "analysis_report.md",
+      "isDirectory": "0"
+    },
+    {
+      "id": "60008",
+      "path": "/project/data/sample_sales.csv",
+      "name": "sample_sales.csv",
+      "isDirectory": "0"
+    },
+    {
+      "id": "60013",
+      "path": "/project/docs/client_email_draft.md",
+      "name": "client_email_draft.md",
+      "isDirectory": "0"
+    },
+    {
+      "id": "60007",
+      "path": "/project/docs/design.md",
+      "name": "design.md",
+      "isDirectory": "0"
+    },
+    {
+      "id": "60006",
+      "path": "/project/docs/requirements.md",
+      "name": "requirements.md",
+      "isDirectory": "0"
+    },
+    {
+      "id": "60012",
+      "path": "/project/src/config.py",
+      "name": "config.py",
+      "isDirectory": "0"
+    },
+    {
+      "id": "60010",
+      "path": "/project/src/data_validator.py",
+      "name": "data_validator.py",
+      "isDirectory": "0"
+    },
+    {
+      "id": "60011",
+      "path": "/project/tests/test_validator.py",
+      "name": "test_validator.py",
+      "isDirectory": "0"
+    },
+    {
+      "id": "60014",
+      "path": "/test/file.txt",
+      "name": "file.txt",
+      "isDirectory": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tpath\tname\tisDirectory\n60009\t/project/data/analysis_report.md\tanalysis_report.md\t0\n60008\t/project/data/sample_sales.csv\tsample_sales.csv\t0\n60013\t/project/docs/client_email_draft.md\tclient_email_draft.md\t0\n60007\t/project/docs/design.md\tdesign.md\t0\n60006\t/project/docs/requirements.md\trequirements.md\t0\n60012\t/project/src/config.py\tconfig.py\t0\n60010\t/project/src/data_validator.py\tdata_validator.py\t0\n60011\t/project/tests/test_validator.py\ttest_validator.py\t0\n60014\t/test/file.txt\tfile.txt\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1503
+}

@@ -1,0 +1,9 @@
+{
+  "query": "DELETE FROM tasks WHERE userId = 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user VrZ44FfwW1QPGDs.cfb79470d9a5 --database TtPDG5HdzPsHRRy7GGvXzM --execute DELETE FROM tasks WHERE userId = 1;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1582
+}

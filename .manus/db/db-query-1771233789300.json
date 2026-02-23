@@ -1,0 +1,80 @@
+{
+  "query": "SELECT id, path, name FROM workspace_files WHERE userId = 1 LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user VrZ44FfwW1QPGDs.cfb79470d9a5 --database TtPDG5HdzPsHRRy7GGvXzM --execute SELECT id, path, name FROM workspace_files WHERE userId = 1 LIMIT 20;",
+  "rows": [
+    {
+      "id": "60001",
+      "path": "/project",
+      "name": "project"
+    },
+    {
+      "id": "60002",
+      "path": "/project/docs",
+      "name": "docs"
+    },
+    {
+      "id": "60003",
+      "path": "/project/src",
+      "name": "src"
+    },
+    {
+      "id": "60004",
+      "path": "/project/data",
+      "name": "data"
+    },
+    {
+      "id": "60005",
+      "path": "/project/tests",
+      "name": "tests"
+    },
+    {
+      "id": "60006",
+      "path": "/project/docs/requirements.md",
+      "name": "requirements.md"
+    },
+    {
+      "id": "60007",
+      "path": "/project/docs/design.md",
+      "name": "design.md"
+    },
+    {
+      "id": "60008",
+      "path": "/project/data/sample_sales.csv",
+      "name": "sample_sales.csv"
+    },
+    {
+      "id": "60009",
+      "path": "/project/data/analysis_report.md",
+      "name": "analysis_report.md"
+    },
+    {
+      "id": "60010",
+      "path": "/project/src/data_validator.py",
+      "name": "data_validator.py"
+    },
+    {
+      "id": "60011",
+      "path": "/project/tests/test_validator.py",
+      "name": "test_validator.py"
+    },
+    {
+      "id": "60012",
+      "path": "/project/src/config.py",
+      "name": "config.py"
+    },
+    {
+      "id": "60013",
+      "path": "/project/docs/client_email_draft.md",
+      "name": "client_email_draft.md"
+    },
+    {
+      "id": "60014",
+      "path": "/test/file.txt",
+      "name": "file.txt"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tpath\tname\n60001\t/project\tproject\n60002\t/project/docs\tdocs\n60003\t/project/src\tsrc\n60004\t/project/data\tdata\n60005\t/project/tests\ttests\n60006\t/project/docs/requirements.md\trequirements.md\n60007\t/project/docs/design.md\tdesign.md\n60008\t/project/data/sample_sales.csv\tsample_sales.csv\n60009\t/project/data/analysis_report.md\tanalysis_report.md\n60010\t/project/src/data_validator.py\tdata_validator.py\n60011\t/project/tests/test_validator.py\ttest_validator.py\n60012\t/project/src/config.py\tconfig.py\n60013\t/project/docs/client_email_draft.md\tclient_email_draft.md\n60014\t/test/file.txt\tfile.txt\n",
+  "stderr": "",
+  "execution_time_ms": 1488
+}
