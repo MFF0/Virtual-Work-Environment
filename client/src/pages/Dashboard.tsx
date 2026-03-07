@@ -112,8 +112,17 @@ export default function Dashboard() {
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
+            <Button onClick={() => setLocation("/orchestrator")} size="sm" variant="outline" className="gap-2 border-blue-500/30 text-blue-300 hover:bg-blue-500/10">
+              Orchestrator <ArrowRight className="h-3.5 w-3.5" />
+            </Button>
+            <Button onClick={() => setLocation("/reflections")} size="sm" variant="outline" className="gap-2 border-purple-500/30 text-purple-300 hover:bg-purple-500/10">
+              Reflections <ArrowRight className="h-3.5 w-3.5" />
+            </Button>
+            <Button onClick={() => setLocation("/analytics")} size="sm" variant="outline" className="gap-2 border-green-500/30 text-green-300 hover:bg-green-500/10">
+              Analytics <ArrowRight className="h-3.5 w-3.5" />
+            </Button>
             <Button onClick={() => setLocation("/workspace")} size="sm" className="gap-2">
-              Open Workspace <ArrowRight className="h-3.5 w-3.5" />
+              Open Workspace <ArrowRight className="h-3.5 w-3.5" />  
             </Button>
           </div>
         </div>
@@ -128,9 +137,9 @@ export default function Dashboard() {
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">Role</p>
-                  <p className="text-sm font-medium text-foreground">
+                  <span className="text-sm font-medium text-foreground block">
                     {profile.isLoading ? <Skeleton className="h-4 w-24" /> : profile.data?.roleName || "Junior Consultant"}
-                  </p>
+                  </span>
                 </div>
               </div>
             </CardContent>
@@ -144,9 +153,9 @@ export default function Dashboard() {
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">Manager</p>
-                  <p className="text-sm font-medium text-foreground">
-                    {profile.isLoading ? <Skeleton className="h-4 w-24" /> : profile.data?.managerName || "Sarah Chen"}
-                  </p>
+                  <span className="text-sm font-medium text-foreground block">
+                    {profile.isLoading ? <Skeleton className="h-4 w-24" /> : profile.data?.managerName || "David Park"}
+                  </span>
                 </div>
               </div>
             </CardContent>
@@ -160,9 +169,9 @@ export default function Dashboard() {
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">Project</p>
-                  <p className="text-sm font-medium text-foreground truncate max-w-[140px]">
+                  <span className="text-sm font-medium text-foreground truncate max-w-[140px] block">
                     {profile.isLoading ? <Skeleton className="h-4 w-24" /> : profile.data?.clientProject || "DataFlow Analytics"}
-                  </p>
+                  </span>
                 </div>
               </div>
             </CardContent>
@@ -176,9 +185,9 @@ export default function Dashboard() {
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">Readiness</p>
-                  <p className={`text-sm font-medium ${readiness?.color || "text-foreground"}`}>
+                  <span className={`text-sm font-medium block ${readiness?.color || "text-foreground"}`}>
                     {profile.isLoading ? <Skeleton className="h-4 w-24" /> : readiness?.label || "Not Ready"}
-                  </p>
+                  </span>
                 </div>
               </div>
             </CardContent>

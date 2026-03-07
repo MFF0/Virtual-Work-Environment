@@ -58,6 +58,11 @@ import {
   CircleDot,
   ChevronRight,
   Sparkles,
+  Download,
+  Upload,
+  Terminal,
+  Square,
+  FolderDown,
 } from "lucide-react";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { toast } from "sonner";
@@ -247,9 +252,9 @@ function CSVViewer({ content, fileName }: { content: string; fileName: string })
   );
 }
 
-// ─── Code Viewer ───
+// ─── Code Viewer with Run Button ───
 
-function CodeViewer({ content, fileName, onEdit }: { content: string; fileName: string; onEdit: () => void }) {
+function CodeViewer({ content, fileName, onEdit, onRun, isRunning }: { content: string; fileName: string; onEdit: () => void; onRun?: () => void; isRunning?: boolean }) {
   const lang = getLanguageFromFilename(fileName);
   const highlighted = useMemo(() => {
     try {
@@ -261,6 +266,8 @@ function CodeViewer({ content, fileName, onEdit }: { content: string; fileName: 
     }
   }, [content, lang]);
 
+  const canRun = lang === "python" || lang === "javascript";
+
   return (
     <div className="h-full flex flex-col bg-[#0d1117]">
       <div className="flex items-center gap-2 px-3 py-2 border-b border-[#21262d] bg-[#161b22]">
@@ -268,7 +275,12 @@ function CodeViewer({ content, fileName, onEdit }: { content: string; fileName: 
         <span className="text-xs font-medium text-slate-300">{fileName}</span>
         <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 border-slate-600 text-slate-400">{lang}</Badge>
         <span className="text-xs text-slate-500">{content.split("\n").length} lines</span>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-1">
+          {canRun && onRun && (
+            <Button variant="ghost" size="sm" className="h-7 text-xs gap-1 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" onClick={onRun} disabled={isRunning}>
+              {isRunning ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3" />} Run
+            </Button>
+          )}
           <Button variant="ghost" size="sm" className="h-7 text-xs gap-1 text-slate-400 hover:text-slate-200" onClick={onEdit}>
             <Edit3 className="h-3 w-3" /> Edit
           </Button>
@@ -375,9 +387,85 @@ function TextEditor({
   );
 }
 
+// ─── Terminal Output ───
+
+interface TerminalEntry {
+  command: string;
+  output: string;
+  exitCode: number;
+  language: string;
+  timestamp: number;
+}
+
+function TerminalWindow({ entries, isRunning }: { entries: TerminalEntry[]; isRunning: boolean }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [entries, isRunning]);
+
+  return (
+    <div className="h-full flex flex-col bg-[#0a0e14]">
+      <div className="flex items-center gap-2 px-3 py-2 border-b border-[#21262d] bg-[#161b22]">
+        <Terminal className="h-4 w-4 text-emerald-400" />
+        <span className="text-xs font-medium text-slate-300">Terminal</span>
+        {isRunning && (
+          <Badge className="text-[10px] px-1.5 py-0 h-4 bg-emerald-500/20 text-emerald-400 border-emerald-500/30 animate-pulse">
+            Running...
+          </Badge>
+        )}
+      </div>
+      <div ref={scrollRef} className="flex-1 overflow-auto p-3 font-mono text-xs">
+        {entries.length === 0 && !isRunning ? (
+          <div className="text-slate-600 leading-relaxed">
+            <p className="text-emerald-500/60">VWE Terminal v1.0</p>
+            <p className="text-slate-600 mt-1">Click "Run" on a Python or JavaScript file to execute it here.</p>
+            <p className="text-slate-700 mt-0.5">Supported: .py (Python 3.11), .js (Node.js 22)</p>
+            <p className="text-slate-600 mt-2">
+              <span className="text-emerald-500/60">$</span> <span className="animate-pulse">▊</span>
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {entries.map((entry, i) => (
+              <div key={i}>
+                <div className="flex items-center gap-2 text-slate-500 mb-1">
+                  <span className="text-emerald-500">$</span>
+                  <span className="text-slate-400">{entry.command}</span>
+                  <span className="text-slate-700 ml-auto text-[10px]">
+                    {new Date(entry.timestamp).toLocaleTimeString()}
+                  </span>
+                </div>
+                <pre className={`whitespace-pre-wrap leading-relaxed ${entry.exitCode === 0 ? "text-slate-300" : "text-red-400"}`}>
+                  {entry.output}
+                </pre>
+                <div className="flex items-center gap-2 mt-1">
+                  <span className={`text-[10px] ${entry.exitCode === 0 ? "text-emerald-500" : "text-red-500"}`}>
+                    exit code: {entry.exitCode}
+                  </span>
+                  <span className="text-[10px] text-slate-600">{entry.language}</span>
+                </div>
+              </div>
+            ))}
+            {isRunning && (
+              <div className="flex items-center gap-2 text-emerald-400">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                <span className="text-xs">Executing code...</span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ─── Window Component ───
 
-type WindowId = "files" | "editor" | "tasks";
+type WindowId = "files" | "editor" | "tasks" | "terminal";
+type ResizeDirection = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
 interface WindowState {
   id: WindowId;
@@ -392,12 +480,16 @@ interface WindowState {
   h: number;
 }
 
+const MIN_WIN_W = 220;
+const MIN_WIN_H = 150;
+
 function OSWindow({
-  win, children, onFocus, onMinimize, onMaximize, onClose, onDragStart,
+  win, children, onFocus, onMinimize, onMaximize, onClose, onDragStart, onResizeStart,
 }: {
   win: WindowState; children: React.ReactNode; onFocus: () => void;
   onMinimize: () => void; onMaximize: () => void; onClose: () => void;
   onDragStart: (e: React.MouseEvent) => void;
+  onResizeStart: (e: React.MouseEvent, dir: ResizeDirection) => void;
 }) {
   if (win.isMinimized) return null;
 
@@ -405,9 +497,49 @@ function OSWindow({
     ? { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: win.zIndex }
     : { position: "absolute", top: win.y, left: win.x, width: win.w, height: win.h, zIndex: win.zIndex };
 
+  // Resize handle styles — thin invisible strips along edges / corners
+  const EDGE = 5; // px thickness of edge handles
+  const CORNER = 10; // px size of corner handles
+
+  const handleBase: React.CSSProperties = { position: "absolute", zIndex: 10 };
+
+  const resizeHandles: { dir: ResizeDirection; style: React.CSSProperties; cursor: string }[] = [
+    // Edges
+    { dir: "n",  style: { ...handleBase, top: -EDGE/2, left: CORNER, right: CORNER, height: EDGE }, cursor: "ns-resize" },
+    { dir: "s",  style: { ...handleBase, bottom: -EDGE/2, left: CORNER, right: CORNER, height: EDGE }, cursor: "ns-resize" },
+    { dir: "w",  style: { ...handleBase, left: -EDGE/2, top: CORNER, bottom: CORNER, width: EDGE }, cursor: "ew-resize" },
+    { dir: "e",  style: { ...handleBase, right: -EDGE/2, top: CORNER, bottom: CORNER, width: EDGE }, cursor: "ew-resize" },
+    // Corners
+    { dir: "nw", style: { ...handleBase, top: -EDGE/2, left: -EDGE/2, width: CORNER, height: CORNER }, cursor: "nwse-resize" },
+    { dir: "ne", style: { ...handleBase, top: -EDGE/2, right: -EDGE/2, width: CORNER, height: CORNER }, cursor: "nesw-resize" },
+    { dir: "sw", style: { ...handleBase, bottom: -EDGE/2, left: -EDGE/2, width: CORNER, height: CORNER }, cursor: "nesw-resize" },
+    { dir: "se", style: { ...handleBase, bottom: -EDGE/2, right: -EDGE/2, width: CORNER, height: CORNER }, cursor: "nwse-resize" },
+  ];
+
   return (
-    <div style={style} className="flex flex-col rounded-lg overflow-hidden border border-[#30363d] shadow-2xl shadow-black/50" onMouseDown={onFocus}>
-      <div className="h-9 bg-[#161b22] border-b border-[#21262d] flex items-center px-3 gap-2 shrink-0 cursor-grab active:cursor-grabbing select-none" onMouseDown={(e) => { onFocus(); onDragStart(e); }}>
+    <div style={style} className="flex flex-col rounded-lg overflow-visible border border-[#30363d] shadow-2xl shadow-black/50" onMouseDown={onFocus}>
+      {/* Resize handles (invisible but interactive) */}
+      {!win.isMaximized && resizeHandles.map(h => (
+        <div
+          key={h.dir}
+          style={{ ...h.style, cursor: h.cursor }}
+          onMouseDown={(e) => { e.stopPropagation(); onFocus(); onResizeStart(e, h.dir); }}
+        />
+      ))}
+      {/* Corner grip indicator (visible, bottom-right) */}
+      {!win.isMaximized && (
+        <div
+          className="absolute bottom-0 right-0 w-4 h-4 z-10 cursor-nwse-resize flex items-end justify-end pr-[3px] pb-[3px] opacity-30 hover:opacity-70 transition-opacity"
+          onMouseDown={(e) => { e.stopPropagation(); onFocus(); onResizeStart(e, "se"); }}
+        >
+          <svg width="8" height="8" viewBox="0 0 8 8">
+            <path d="M7 1v6H1" fill="none" stroke="#8b949e" strokeWidth="1.2" strokeLinecap="round" />
+            <path d="M7 4v3H4" fill="none" stroke="#8b949e" strokeWidth="1.2" strokeLinecap="round" />
+          </svg>
+        </div>
+      )}
+      {/* Title bar */}
+      <div className="h-9 bg-[#161b22] border-b border-[#21262d] flex items-center px-3 gap-2 shrink-0 cursor-grab active:cursor-grabbing select-none rounded-t-lg" onMouseDown={(e) => { onFocus(); onDragStart(e); }}>
         <div className="flex items-center gap-1.5 mr-2">
           <button onClick={(e) => { e.stopPropagation(); onClose(); }} className="h-3 w-3 rounded-full bg-[#f85149] hover:bg-[#ff6b6b] transition-colors flex items-center justify-center group">
             <X className="h-2 w-2 text-[#f85149] group-hover:text-[#1c1c1c] transition-colors" />
@@ -424,7 +556,7 @@ function OSWindow({
           <span>{win.title}</span>
         </div>
       </div>
-      <div className="flex-1 bg-[#0d1117] overflow-auto">{children}</div>
+      <div className="flex-1 bg-[#0d1117] overflow-auto rounded-b-lg">{children}</div>
     </div>
   );
 }
@@ -452,8 +584,18 @@ export default function Workspace() {
     onSuccess: () => { utils.tasks.list.invalidate(); utils.profile.stats.invalidate(); },
   });
   const generateTaskMutation = trpc.tasks.generateNew.useMutation({
-    onSuccess: () => { utils.tasks.list.invalidate(); utils.files.list.invalidate(); toast.success("New task assigned by Sarah Chen"); },
+    onSuccess: () => { utils.tasks.list.invalidate(); utils.files.list.invalidate(); toast.success("New task assigned by David Park"); },
   });
+
+  // File operations mutations
+  const downloadFileMutation = trpc.fileOps.download.useMutation();
+  const uploadFileMutation = trpc.fileOps.upload.useMutation({
+    onSuccess: () => { utils.files.list.invalidate(); },
+  });
+  const downloadAllMutation = trpc.fileOps.downloadAll.useMutation();
+
+  // Compiler mutation
+  const compilerMutation = trpc.compiler.run.useMutation();
 
   // ─── State ───
   const [selectedFileId, setSelectedFileId] = useState<number | null>(null);
@@ -467,15 +609,19 @@ export default function Workspace() {
   const [reviewResult, setReviewResult] = useState<any>(null);
   const [currentTime, setCurrentTime] = useState(getTimeString());
   const [taskDetailTab, setTaskDetailTab] = useState<"instructions" | "files">("instructions");
+  const [terminalEntries, setTerminalEntries] = useState<TerminalEntry[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Window manager state
   const [windows, setWindows] = useState<WindowState[]>([
     { id: "tasks", title: "Task Manager", icon: <ListTodo className="h-3.5 w-3.5" />, isMinimized: false, isMaximized: false, zIndex: 1, x: 16, y: 16, w: 380, h: 520 },
-    { id: "editor", title: "Editor", icon: <Code2 className="h-3.5 w-3.5" />, isMinimized: false, isMaximized: false, zIndex: 2, x: 410, y: 16, w: 560, h: 520 },
-    { id: "files", title: "Task Files", icon: <FileText className="h-3.5 w-3.5" />, isMinimized: false, isMaximized: false, zIndex: 3, x: 984, y: 16, w: 280, h: 520 },
+    { id: "editor", title: "Editor", icon: <Code2 className="h-3.5 w-3.5" />, isMinimized: false, isMaximized: false, zIndex: 2, x: 410, y: 16, w: 480, h: 320 },
+    { id: "terminal", title: "Terminal", icon: <Terminal className="h-3.5 w-3.5" />, isMinimized: true, isMaximized: false, zIndex: 3, x: 410, y: 350, w: 480, h: 200 },
+    { id: "files", title: "Task Files", icon: <FileText className="h-3.5 w-3.5" />, isMinimized: false, isMaximized: false, zIndex: 4, x: 904, y: 16, w: 280, h: 520 },
   ]);
-  const [topZ, setTopZ] = useState(4);
+  const [topZ, setTopZ] = useState(5);
   const dragRef = useRef<{ id: WindowId; startX: number; startY: number; winX: number; winY: number } | null>(null);
+  const resizeRef = useRef<{ id: WindowId; dir: ResizeDirection; startX: number; startY: number; winX: number; winY: number; winW: number; winH: number } | null>(null);
   const desktopRef = useRef<HTMLDivElement>(null);
 
   // Clock
@@ -550,23 +696,160 @@ export default function Workspace() {
     dragRef.current = { id, startX: e.clientX, startY: e.clientY, winX: win.x, winY: win.y };
   }, [windows]);
 
+  const handleResizeStart = useCallback((id: WindowId, e: React.MouseEvent, dir: ResizeDirection) => {
+    const win = windows.find(w => w.id === id);
+    if (!win || win.isMaximized) return;
+    e.preventDefault();
+    resizeRef.current = { id, dir, startX: e.clientX, startY: e.clientY, winX: win.x, winY: win.y, winW: win.w, winH: win.h };
+  }, [windows]);
+
   useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!dragRef.current) return;
-      const { id, startX, startY, winX, winY } = dragRef.current;
-      setWindows(prev => prev.map(w => w.id === id ? { ...w, x: winX + (e.clientX - startX), y: Math.max(0, winY + (e.clientY - startY)) } : w));
+    const cursorMap: Record<string, string> = {
+      n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize",
+      ne: "nesw-resize", sw: "nesw-resize", nw: "nwse-resize", se: "nwse-resize",
     };
-    const handleMouseUp = () => { dragRef.current = null; };
+    const handleMouseMove = (e: MouseEvent) => {
+      // Handle window dragging
+      if (dragRef.current) {
+        e.preventDefault();
+        document.body.style.cursor = "grabbing";
+        document.body.style.userSelect = "none";
+        const { id, startX, startY, winX, winY } = dragRef.current;
+        setWindows(prev => prev.map(w => w.id === id ? { ...w, x: winX + (e.clientX - startX), y: Math.max(0, winY + (e.clientY - startY)) } : w));
+        return;
+      }
+      // Handle window resizing
+      if (resizeRef.current) {
+        e.preventDefault();
+        document.body.style.cursor = cursorMap[resizeRef.current.dir] || "default";
+        document.body.style.userSelect = "none";
+        const { id, dir, startX, startY, winX, winY, winW, winH } = resizeRef.current;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        setWindows(prev => prev.map(w => {
+          if (w.id !== id) return w;
+          let newX = winX, newY = winY, newW = winW, newH = winH;
+          // East edge
+          if (dir.includes("e")) { newW = Math.max(MIN_WIN_W, winW + dx); }
+          // West edge
+          if (dir.includes("w")) { newW = Math.max(MIN_WIN_W, winW - dx); newX = winX + winW - newW; }
+          // South edge
+          if (dir === "s" || dir === "se" || dir === "sw") { newH = Math.max(MIN_WIN_H, winH + dy); }
+          // North edge
+          if (dir === "n" || dir === "ne" || dir === "nw") { newH = Math.max(MIN_WIN_H, winH - dy); newY = Math.max(0, winY + winH - newH); }
+          return { ...w, x: newX, y: newY, w: newW, h: newH };
+        }));
+        return;
+      }
+    };
+    const handleMouseUp = () => {
+      dragRef.current = null;
+      resizeRef.current = null;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
     window.addEventListener("mousemove", handleMouseMove);
     window.addEventListener("mouseup", handleMouseUp);
     return () => { window.removeEventListener("mousemove", handleMouseMove); window.removeEventListener("mouseup", handleMouseUp); };
   }, []);
 
-  // File operations
+  // ─── File Operations ───
   const handleSaveFile = () => {
     if (!selectedFileId) return;
     updateFileMutation.mutate({ id: selectedFileId, content: editorContent });
     setIsDirty(false);
+  };
+
+  const handleDownloadFile = (fileId: number) => {
+    downloadFileMutation.mutate({ fileId }, {
+      onSuccess: (data) => {
+        const a = document.createElement("a");
+        a.href = data.url;
+        a.download = data.fileName;
+        a.target = "_blank";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        toast.success(`Downloading ${data.fileName}`);
+      },
+      onError: () => toast.error("Download failed"),
+    });
+  };
+
+  const handleDownloadAllFiles = () => {
+    if (!selectedTaskId) return;
+    downloadAllMutation.mutate({ taskId: selectedTaskId }, {
+      onSuccess: (files) => {
+        // Download each file individually
+        files.forEach(file => {
+          const blob = new Blob([file.content], { type: "text/plain" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = file.name;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        });
+        toast.success(`Downloaded ${files.length} files`);
+      },
+      onError: () => toast.error("Download failed"),
+    });
+  };
+
+  const handleUploadFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64 = btoa(reader.result as string);
+      uploadFileMutation.mutate({
+        fileName: file.name,
+        contentBase64: base64,
+        parentPath: selectedTask ? `/workspace/${selectedTask.title.toLowerCase().replace(/\s+/g, "_")}` : "/workspace",
+        taskId: selectedTaskId || undefined,
+      }, {
+        onSuccess: (data) => {
+          toast.success(data.updated ? `Updated ${file.name}` : `Uploaded ${file.name}`);
+        },
+        onError: () => toast.error("Upload failed"),
+      });
+    };
+    reader.readAsBinaryString(file);
+    // Reset input
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  // ─── Code Execution ───
+  const handleRunCode = (code: string, fileName: string) => {
+    const ext = fileName.split(".").pop()?.toLowerCase() || "";
+    const language = ext === "py" ? "python" as const : "javascript" as const;
+    
+    // Open terminal window
+    setWindows(prev => prev.map(w => w.id === "terminal" ? { ...w, isMinimized: false, zIndex: topZ + 1 } : w));
+    setTopZ(prev => prev + 1);
+
+    compilerMutation.mutate({ code, language, fileName }, {
+      onSuccess: (result) => {
+        setTerminalEntries(prev => [...prev, {
+          command: `${language === "python" ? "python3" : "node"} ${fileName}`,
+          output: result.output,
+          exitCode: result.exitCode,
+          language: result.language,
+          timestamp: result.timestamp,
+        }]);
+      },
+      onError: (err) => {
+        setTerminalEntries(prev => [...prev, {
+          command: `${language === "python" ? "python3" : "node"} ${fileName}`,
+          output: `Error: ${err.message}`,
+          exitCode: 1,
+          language: language === "python" ? "Python 3.11" : "Node.js 22",
+          timestamp: Date.now(),
+        }]);
+      },
+    });
   };
 
   const handleStartTask = (taskId: number) => {
@@ -620,29 +903,21 @@ export default function Workspace() {
   const parseTaskInstructions = (task: typeof selectedTask) => {
     if (!task) return null;
     const desc = task.description || "";
-    // Split by double newline to get paragraphs
     const paragraphs = desc.split(/\n\n+/).filter(Boolean);
-
-    // Extract numbered steps if present
     const steps: string[] = [];
     const context: string[] = [];
     paragraphs.forEach(p => {
       const lines = p.split("\n");
       lines.forEach(line => {
         const stepMatch = line.match(/^\d+\.\s+(.+)/);
-        if (stepMatch) {
-          steps.push(stepMatch[1]);
-        }
+        if (stepMatch) steps.push(stepMatch[1]);
       });
     });
-
-    // Context is the first paragraph(s) before any numbered list
     let hitStep = false;
     paragraphs.forEach(p => {
       if (p.match(/^\d+\.\s+/m)) { hitStep = true; return; }
       if (!hitStep) context.push(p);
     });
-
     return { context, steps };
   };
 
@@ -694,7 +969,15 @@ export default function Workspace() {
     }
     if (ext === "md") return <MarkdownViewer content={editorContent} fileName={selectedFile.name} onEdit={() => setEditMode(true)} />;
     if (["py", "js", "ts", "tsx", "jsx", "css", "json", "html", "xml", "yml", "yaml", "sh"].includes(ext)) {
-      return <CodeViewer content={editorContent} fileName={selectedFile.name} onEdit={() => setEditMode(true)} />;
+      return (
+        <CodeViewer
+          content={editorContent}
+          fileName={selectedFile.name}
+          onEdit={() => setEditMode(true)}
+          onRun={() => handleRunCode(editorContent, selectedFile.name)}
+          isRunning={compilerMutation.isPending}
+        />
+      );
     }
     return (
       <TextEditor
@@ -709,9 +992,20 @@ export default function Workspace() {
 
   const parsed = parseTaskInstructions(selectedTask);
 
+  // Hidden file input for uploads
+  const hiddenFileInput = (
+    <input
+      ref={fileInputRef}
+      type="file"
+      className="hidden"
+      onChange={handleUploadFile}
+      accept=".py,.js,.ts,.csv,.md,.txt,.json,.html,.css,.yml,.yaml,.sh"
+    />
+  );
+
   // ─── Window content ───
   const windowContent: Record<WindowId, React.ReactNode> = {
-    // ── Task Manager: Now the primary window with clear instructions ──
+    // ── Task Manager ──
     tasks: (
       <div className="h-full flex flex-col">
         {/* Task selector */}
@@ -720,7 +1014,7 @@ export default function Workspace() {
             <span className="text-xs text-slate-400 flex-1 font-medium">Your Tasks</span>
             <Button
               variant="ghost" size="sm"
-              className="h-6 text-xs gap-1 text-slate-400 hover:text-slate-200"
+              className="h-6 text-[10px] gap-1 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10"
               onClick={() => generateTaskMutation.mutate()}
               disabled={generateTaskMutation.isPending}
             >
@@ -728,38 +1022,27 @@ export default function Workspace() {
               New Task
             </Button>
           </div>
-          {/* Horizontal task tabs */}
-          <div className="flex gap-1 px-2 pb-2 overflow-x-auto">
-            {tasksQuery.isLoading ? (
-              <div className="p-2"><Loader2 className="h-3 w-3 animate-spin text-slate-500" /></div>
-            ) : tasksQuery.data?.map(task => {
+          <div className="max-h-40 overflow-y-auto">
+            {(tasksQuery.data || []).map(task => {
+              const sc = statusConfig[task.status] || statusConfig.pending;
+              const StatusIcon = sc.icon;
+              const pc = priorityConfig[task.priority] || priorityConfig.medium;
               const isSelected = task.id === selectedTaskId;
-              const config = statusConfig[task.status] || statusConfig.pending;
-              const StatusIcon = config.icon;
-              const pConfig = priorityConfig[task.priority] || priorityConfig.medium;
               return (
                 <button
                   key={task.id}
-                  onClick={() => { setSelectedTaskId(task.id); setTaskDetailTab("instructions"); setSelectedFileId(null); }}
-                  className={`shrink-0 text-left px-3 py-2 rounded-lg transition-all text-xs max-w-[200px] ${
-                    isSelected
-                      ? "bg-blue-500/10 ring-1 ring-blue-500/30 text-slate-200"
-                      : "hover:bg-[#1c2128] text-slate-400"
+                  onClick={() => { setSelectedTaskId(task.id); setTaskDetailTab("instructions"); }}
+                  className={`w-full flex items-center gap-2 px-3 py-2 text-left transition-all border-b border-[#21262d]/50 ${
+                    isSelected ? "bg-blue-500/10" : "hover:bg-[#1c2128]"
                   }`}
                 >
-                  <div className="flex items-center gap-1.5 mb-0.5">
-                    <StatusIcon className={`h-3 w-3 shrink-0 ${config.color}`} />
-                    <span className={`truncate font-medium ${task.status === "completed" ? "line-through text-slate-600" : ""}`}>
-                      {task.title.length > 25 ? task.title.slice(0, 25) + "..." : task.title}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className={`text-[10px] ${pConfig.color}`}>{pConfig.label}</span>
-                    {task.deadlineAt && (
-                      <span className={`text-[10px] ${formatDeadline(task.deadlineAt) === "Overdue" ? "text-red-400" : "text-slate-500"}`}>
-                        · {formatDeadline(task.deadlineAt)}
-                      </span>
-                    )}
+                  <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${sc.color}`} />
+                  <div className="flex-1 min-w-0">
+                    <p className={`text-xs font-medium truncate ${isSelected ? "text-blue-300" : "text-slate-200"}`}>{task.title}</p>
+                    <div className="flex items-center gap-2 mt-0.5">
+                      <span className={`text-[10px] ${pc.color}`}>{pc.label}</span>
+                      <span className="text-[10px] text-slate-600">{formatDeadline(task.deadlineAt)}</span>
+                    </div>
                   </div>
                 </button>
               );
@@ -767,82 +1050,75 @@ export default function Workspace() {
           </div>
         </div>
 
-        {/* Task Detail */}
+        {/* Task detail */}
         {selectedTask ? (
-          <div className="flex-1 overflow-hidden flex flex-col">
+          <div className="flex-1 flex flex-col overflow-hidden">
             {/* Task header */}
-            <div className="px-4 pt-4 pb-3 border-b border-[#21262d]/50">
-              <div className="flex items-center gap-2 mb-2 flex-wrap">
-                <Badge className={`text-[10px] px-2 py-0.5 ${priorityConfig[selectedTask.priority]?.bg || ""} ${priorityConfig[selectedTask.priority]?.color || ""} border-0`}>
-                  {priorityConfig[selectedTask.priority]?.label || selectedTask.priority}
-                </Badge>
-                <Badge className={`text-[10px] px-2 py-0.5 ${statusConfig[selectedTask.status]?.bg || ""} ${statusConfig[selectedTask.status]?.color || ""} border-0`}>
+            <div className="px-3 py-2 border-b border-[#21262d] bg-[#0d1117]">
+              <div className="flex items-center gap-2 mb-1">
+                <Badge className={`text-[10px] px-1.5 py-0 h-4 ${statusConfig[selectedTask.status]?.bg || ''} ${statusConfig[selectedTask.status]?.color || ''}`}>
                   {statusConfig[selectedTask.status]?.label || selectedTask.status}
                 </Badge>
-                {selectedTask.deadlineAt && (
-                  <span className={`text-[10px] flex items-center gap-1 ${formatDeadline(selectedTask.deadlineAt) === "Overdue" ? "text-red-400" : "text-slate-500"}`}>
-                    <Clock className="h-3 w-3" />
-                    {formatDeadline(selectedTask.deadlineAt)}
-                  </span>
-                )}
-                {selectedTask.assignedBy && (
-                  <span className="text-[10px] text-slate-500 ml-auto">From: {selectedTask.assignedBy}</span>
+                <Badge className={`text-[10px] px-1.5 py-0 h-4 ${priorityConfig[selectedTask.priority]?.bg || ''} ${priorityConfig[selectedTask.priority]?.color || ''}`}>
+                  {priorityConfig[selectedTask.priority]?.label || selectedTask.priority}
+                </Badge>
+                {linkedFiles.length > 0 && (
+                  <Badge className="text-[10px] px-1.5 py-0 h-4 bg-blue-500/20 text-blue-400 border-blue-500/30">
+                    <Link2 className="h-2.5 w-2.5 mr-0.5" />{linkedFiles.length} files
+                  </Badge>
                 )}
               </div>
-              <h3 className="text-sm font-semibold text-slate-100 leading-snug">{selectedTask.title}</h3>
+              <h3 className="text-sm font-semibold text-slate-100">{selectedTask.title}</h3>
+              <p className="text-[10px] text-slate-500 mt-0.5">Assigned by {selectedTask.assignedBy || 'David Park'} · {formatDeadline(selectedTask.deadlineAt)}</p>
             </div>
 
-            {/* Tab switcher */}
+            {/* Tabs */}
             <div className="flex border-b border-[#21262d] bg-[#0d1117]">
               <button
                 onClick={() => setTaskDetailTab("instructions")}
-                className={`flex-1 py-2 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors border-b-2 ${
-                  taskDetailTab === "instructions" ? "border-blue-500 text-blue-400" : "border-transparent text-slate-500 hover:text-slate-300"
-                }`}
+                className={`flex-1 py-2 text-xs font-medium transition-colors ${taskDetailTab === "instructions" ? "text-blue-400 border-b-2 border-blue-400" : "text-slate-500 hover:text-slate-300"}`}
               >
-                <BookOpen className="h-3 w-3" /> Instructions
+                <BookOpen className="h-3 w-3 inline mr-1" />Instructions
               </button>
               <button
                 onClick={() => setTaskDetailTab("files")}
-                className={`flex-1 py-2 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors border-b-2 ${
-                  taskDetailTab === "files" ? "border-blue-500 text-blue-400" : "border-transparent text-slate-500 hover:text-slate-300"
-                }`}
+                className={`flex-1 py-2 text-xs font-medium transition-colors ${taskDetailTab === "files" ? "text-blue-400 border-b-2 border-blue-400" : "text-slate-500 hover:text-slate-300"}`}
               >
-                <FileText className="h-3 w-3" /> Files ({linkedFiles.length})
+                <FileText className="h-3 w-3 inline mr-1" />Files ({taskFiles.length})
               </button>
             </div>
 
             {/* Tab content */}
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 overflow-auto">
               {taskDetailTab === "instructions" ? (
-                <div className="p-4 space-y-4">
-                  {/* Context / Overview */}
+                <div className="p-3 space-y-4">
+                  {/* Overview */}
                   {parsed && parsed.context.length > 0 && (
                     <div>
                       <div className="flex items-center gap-1.5 mb-2">
-                        <Target className="h-3.5 w-3.5 text-blue-400" />
-                        <span className="text-[11px] text-blue-400 uppercase tracking-wider font-semibold">Overview</span>
+                        <Lightbulb className="h-3.5 w-3.5 text-amber-400" />
+                        <span className="text-[11px] text-amber-400 uppercase tracking-wider font-semibold">Overview</span>
                       </div>
-                      <div className="bg-[#161b22] rounded-lg p-3 border border-[#21262d]">
+                      <div className="bg-amber-500/5 rounded-lg border border-amber-500/10 px-3 py-2">
                         {parsed.context.map((p, i) => (
-                          <p key={i} className="text-xs text-slate-300 leading-relaxed mb-2 last:mb-0">{p}</p>
+                          <p key={i} className="text-xs text-slate-300 leading-relaxed mb-1 last:mb-0">{p}</p>
                         ))}
                       </div>
                     </div>
                   )}
 
-                  {/* Steps to complete */}
+                  {/* Steps */}
                   {parsed && parsed.steps.length > 0 && (
                     <div>
                       <div className="flex items-center gap-1.5 mb-2">
-                        <Lightbulb className="h-3.5 w-3.5 text-yellow-400" />
-                        <span className="text-[11px] text-yellow-400 uppercase tracking-wider font-semibold">Steps to Complete</span>
+                        <Target className="h-3.5 w-3.5 text-blue-400" />
+                        <span className="text-[11px] text-blue-400 uppercase tracking-wider font-semibold">Steps to Complete</span>
                       </div>
                       <div className="space-y-1.5">
                         {parsed.steps.map((step, i) => (
-                          <div key={i} className="flex items-start gap-2.5 bg-[#161b22] rounded-lg p-2.5 border border-[#21262d]">
-                            <div className="h-5 w-5 rounded-full bg-yellow-500/10 flex items-center justify-center shrink-0 mt-0.5">
-                              <span className="text-[10px] font-bold text-yellow-400">{i + 1}</span>
+                          <div key={i} className="flex items-start gap-2 px-3 py-2 bg-blue-500/5 rounded-lg border border-blue-500/10">
+                            <div className="h-5 w-5 rounded-full bg-blue-500/20 flex items-center justify-center shrink-0 mt-0.5">
+                              <span className="text-[10px] font-bold text-blue-400">{i + 1}</span>
                             </div>
                             <p className="text-xs text-slate-300 leading-relaxed">{step}</p>
                           </div>
@@ -851,7 +1127,7 @@ export default function Workspace() {
                     </div>
                   )}
 
-                  {/* What you need to deliver */}
+                  {/* Deliverables */}
                   {selectedTask.deliverables && Array.isArray(selectedTask.deliverables) && (selectedTask.deliverables as string[]).length > 0 && (
                     <div>
                       <div className="flex items-center gap-1.5 mb-2">
@@ -869,7 +1145,7 @@ export default function Workspace() {
                     </div>
                   )}
 
-                  {/* How you'll be graded */}
+                  {/* Grading */}
                   {selectedTask.acceptanceCriteria && Array.isArray(selectedTask.acceptanceCriteria) && (selectedTask.acceptanceCriteria as string[]).length > 0 && (
                     <div>
                       <div className="flex items-center gap-1.5 mb-2">
@@ -892,6 +1168,28 @@ export default function Workspace() {
               ) : (
                 /* Files tab */
                 <div className="p-3 space-y-1.5">
+                  {/* Upload / Download All buttons */}
+                  <div className="flex items-center gap-2 mb-3">
+                    <Button
+                      variant="outline" size="sm"
+                      className="h-7 text-xs gap-1.5 flex-1 border-[#30363d] text-slate-300 hover:bg-[#1c2128]"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={uploadFileMutation.isPending}
+                    >
+                      {uploadFileMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
+                      Upload File
+                    </Button>
+                    <Button
+                      variant="outline" size="sm"
+                      className="h-7 text-xs gap-1.5 flex-1 border-[#30363d] text-slate-300 hover:bg-[#1c2128]"
+                      onClick={handleDownloadAllFiles}
+                      disabled={downloadAllMutation.isPending || taskFiles.length === 0}
+                    >
+                      {downloadAllMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <FolderDown className="h-3 w-3" />}
+                      Download All
+                    </Button>
+                  </div>
+
                   {taskFiles.length === 0 ? (
                     <div className="text-center py-8">
                       <FileText className="h-8 w-8 text-slate-700 mx-auto mb-2" />
@@ -904,26 +1202,40 @@ export default function Workspace() {
                         const Icon = getFileIcon(file.name);
                         const isSelected = file.id === selectedFileId;
                         return (
-                          <button
-                            key={file.id}
-                            onClick={() => {
-                              setSelectedFileId(file.id);
-                              setWindows(prev => prev.map(w => w.id === "editor" ? { ...w, isMinimized: false, zIndex: topZ + 1 } : w));
-                              setTopZ(prev => prev + 1);
-                            }}
-                            className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition-all ${
-                              isSelected
-                                ? "bg-blue-500/10 ring-1 ring-blue-500/30"
-                                : "hover:bg-[#1c2128] border border-transparent hover:border-[#30363d]"
-                            }`}
-                          >
-                            <Icon className={`h-5 w-5 shrink-0 ${getFileColor(file.name)}`} />
-                            <div className="flex-1 text-left min-w-0">
-                              <p className="text-xs font-medium text-slate-200 truncate">{file.name}</p>
-                              <p className="text-[10px] text-slate-500 truncate">{file.path}</p>
-                            </div>
-                            <ArrowRight className="h-3.5 w-3.5 text-slate-600 shrink-0" />
-                          </button>
+                          <div key={file.id} className="flex items-center gap-1">
+                            <button
+                              onClick={() => {
+                                setSelectedFileId(file.id);
+                                setWindows(prev => prev.map(w => w.id === "editor" ? { ...w, isMinimized: false, zIndex: topZ + 1 } : w));
+                                setTopZ(prev => prev + 1);
+                              }}
+                              className={`flex-1 flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition-all ${
+                                isSelected
+                                  ? "bg-blue-500/10 ring-1 ring-blue-500/30"
+                                  : "hover:bg-[#1c2128] border border-transparent hover:border-[#30363d]"
+                              }`}
+                            >
+                              <Icon className={`h-5 w-5 shrink-0 ${getFileColor(file.name)}`} />
+                              <div className="flex-1 text-left min-w-0">
+                                <p className="text-xs font-medium text-slate-200 truncate">{file.name}</p>
+                                <p className="text-[10px] text-slate-500 truncate">{file.path}</p>
+                              </div>
+                              <ArrowRight className="h-3.5 w-3.5 text-slate-600 shrink-0" />
+                            </button>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="ghost" size="sm"
+                                  className="h-8 w-8 p-0 text-slate-500 hover:text-blue-400"
+                                  onClick={() => handleDownloadFile(file.id)}
+                                  disabled={downloadFileMutation.isPending}
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent side="left"><p className="text-xs">Download</p></TooltipContent>
+                            </Tooltip>
+                          </div>
                         );
                       })}
                     </>
@@ -1002,13 +1314,23 @@ export default function Workspace() {
 
     editor: renderEditorContent(),
 
-    // ── Task Files: Only shows files linked to the current task ──
+    terminal: <TerminalWindow entries={terminalEntries} isRunning={compilerMutation.isPending} />,
+
+    // ── Task Files ──
     files: (
       <div className="h-full flex flex-col">
         <div className="flex items-center gap-2 px-3 py-2 border-b border-[#21262d] bg-[#161b22]">
           <span className="text-xs text-slate-400 flex-1 font-medium">
             {selectedTask ? `Files for: ${selectedTask.title.slice(0, 20)}...` : "Task Files"}
           </span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-slate-500 hover:text-blue-400" onClick={() => fileInputRef.current?.click()}>
+                <Upload className="h-3 w-3" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="left"><p className="text-xs">Upload file</p></TooltipContent>
+          </Tooltip>
         </div>
         <ScrollArea className="flex-1">
           {!selectedTask ? (
@@ -1029,26 +1351,38 @@ export default function Workspace() {
                 const ext = file.name.split(".").pop()?.toLowerCase() || "";
                 const typeLabel = ext === "csv" ? "Data" : ext === "md" ? "Document" : ext === "py" ? "Python" : "File";
                 return (
-                  <button
-                    key={file.id}
-                    onClick={() => {
-                      setSelectedFileId(file.id);
-                      setWindows(prev => prev.map(w => w.id === "editor" ? { ...w, isMinimized: false, zIndex: topZ + 1 } : w));
-                      setTopZ(prev => prev + 1);
-                    }}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition-all ${
-                      isSelected
-                        ? "bg-blue-500/10 ring-1 ring-blue-500/30"
-                        : "hover:bg-[#1c2128]"
-                    }`}
-                  >
-                    <Icon className={`h-5 w-5 shrink-0 ${getFileColor(file.name)}`} />
-                    <div className="flex-1 text-left min-w-0">
-                      <p className={`text-xs font-medium truncate ${isSelected ? "text-blue-300" : "text-slate-200"}`}>{file.name}</p>
-                      <p className="text-[10px] text-slate-500">{typeLabel}</p>
-                    </div>
-                    <ArrowRight className={`h-3 w-3 shrink-0 ${isSelected ? "text-blue-400" : "text-slate-600"}`} />
-                  </button>
+                  <div key={file.id} className="flex items-center gap-1">
+                    <button
+                      onClick={() => {
+                        setSelectedFileId(file.id);
+                        setWindows(prev => prev.map(w => w.id === "editor" ? { ...w, isMinimized: false, zIndex: topZ + 1 } : w));
+                        setTopZ(prev => prev + 1);
+                      }}
+                      className={`flex-1 flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition-all ${
+                        isSelected
+                          ? "bg-blue-500/10 ring-1 ring-blue-500/30"
+                          : "hover:bg-[#1c2128]"
+                      }`}
+                    >
+                      <Icon className={`h-5 w-5 shrink-0 ${getFileColor(file.name)}`} />
+                      <div className="flex-1 text-left min-w-0">
+                        <p className={`text-xs font-medium truncate ${isSelected ? "text-blue-300" : "text-slate-200"}`}>{file.name}</p>
+                        <p className="text-[10px] text-slate-500">{typeLabel}</p>
+                      </div>
+                    </button>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost" size="sm"
+                          className="h-7 w-7 p-0 text-slate-500 hover:text-blue-400"
+                          onClick={() => handleDownloadFile(file.id)}
+                        >
+                          <Download className="h-3 w-3" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent side="left"><p className="text-xs">Download</p></TooltipContent>
+                    </Tooltip>
+                  </div>
                 );
               })}
             </div>
@@ -1060,6 +1394,7 @@ export default function Workspace() {
 
   return (
     <AppLayout>
+      {hiddenFileInput}
       <div className="h-[calc(100vh-3.5rem)] flex flex-col overflow-hidden" style={{ background: "linear-gradient(135deg, #0a0e17 0%, #0d1525 30%, #0f1a2e 60%, #0a1628 100%)" }}>
         <div ref={desktopRef} className="flex-1 relative overflow-hidden">
           {/* Desktop Icons */}
@@ -1067,6 +1402,7 @@ export default function Workspace() {
             {[
               { id: "tasks" as WindowId, icon: <ListTodo className="h-8 w-8 text-emerald-400" />, label: "Tasks" },
               { id: "editor" as WindowId, icon: <Code2 className="h-8 w-8 text-orange-400" />, label: "Editor" },
+              { id: "terminal" as WindowId, icon: <Terminal className="h-8 w-8 text-emerald-300" />, label: "Terminal" },
               { id: "files" as WindowId, icon: <FileText className="h-8 w-8 text-blue-400" />, label: "Files" },
             ].map(item => (
               <button key={item.id} onDoubleClick={() => restoreWindow(item.id)} className="flex flex-col items-center gap-1 p-2 rounded-lg hover:bg-white/5 transition-colors w-16">
@@ -1081,7 +1417,7 @@ export default function Workspace() {
 
           {/* Windows */}
           {windows.map(win => (
-            <OSWindow key={win.id} win={win} onFocus={() => focusWindow(win.id)} onMinimize={() => minimizeWindow(win.id)} onMaximize={() => maximizeWindow(win.id)} onClose={() => closeWindow(win.id)} onDragStart={(e) => handleDragStart(win.id, e)}>
+            <OSWindow key={win.id} win={win} onFocus={() => focusWindow(win.id)} onMinimize={() => minimizeWindow(win.id)} onMaximize={() => maximizeWindow(win.id)} onClose={() => closeWindow(win.id)} onDragStart={(e) => handleDragStart(win.id, e)} onResizeStart={(e, dir) => handleResizeStart(win.id, e, dir)}>
               {windowContent[win.id]}
             </OSWindow>
           ))}

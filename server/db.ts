@@ -1,4 +1,4 @@
-import { eq, and, desc, asc } from "drizzle-orm";
+import { eq, and, desc, asc, lt, notInArray, isNull, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   InsertUser, users,
@@ -9,6 +9,15 @@ import {
   submissions, InsertSubmission,
   evaluations, InsertEvaluation,
   messages, InsertMessage,
+  agentEvents, InsertAgentEvent,
+  agentActions, InsertAgentAction,
+  assessments, InsertAssessment,
+  reflections, InsertReflection,
+  learningSnapshots, InsertLearningSnapshot,
+  agentWorkflows, InsertAgentWorkflow,
+  agentGoals, InsertAgentGoal,
+  agentRules, InsertAgentRule,
+  policyOverrides, InsertPolicyOverride,
 } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
@@ -1063,7 +1072,7 @@ Context:
 
 **To:** James Morrison <j.morrison@dataflow.io>
 **From:** [YOUR NAME] <[your.email]@apexconsulting.com>
-**CC:** Sarah Chen <s.chen@apexconsulting.com>
+**CC:** David Park <s.chen@apexconsulting.com>
 **Subject:** DataFlow Analytics Platform — Week 2 Status Update
 
 Dear Mr. Morrison,
@@ -1097,7 +1106,7 @@ export async function seedInitialTasks(userId: number) {
     {
       userId,
       title: "Complete the System Design Document",
-      description: `Your manager Sarah Chen has assigned you to complete the system design document for the DataFlow Analytics Platform. Open design.md — this is the main file you need to edit. Use requirements.md as your reference guide (read-only).
+      description: `Your manager David Park has assigned you to complete the system design document for the DataFlow Analytics Platform. Open design.md — this is the main file you need to edit. Use requirements.md as your reference guide (read-only).
 
 The design document has placeholder sections marked with [YOUR ... HERE] tags. Your job is to replace every placeholder with real, substantive technical content based on the client's requirements.
 
@@ -1134,7 +1143,7 @@ The design document has placeholder sections marked with [YOUR ... HERE] tags. Y
         "/project/docs/requirements.md",
       ]) as any,
       deadlineAt: new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000),
-      assignedBy: "Sarah Chen",
+      assignedBy: "David Park",
       orderIndex: 0,
     },
     {
@@ -1177,7 +1186,7 @@ Open sample_sales.csv to see the raw data (it has columns for Region, Product, U
         "/project/data/sample_sales.csv",
       ]) as any,
       deadlineAt: new Date(now.getTime() + 4 * 24 * 60 * 60 * 1000),
-      assignedBy: "Sarah Chen",
+      assignedBy: "David Park",
       orderIndex: 1,
     },
     {
@@ -1219,13 +1228,13 @@ Open data_validator.py and look for the BUG comments. Each one describes the exp
         "/project/tests/test_validator.py",
       ]) as any,
       deadlineAt: new Date(now.getTime() + 2 * 24 * 60 * 60 * 1000),
-      assignedBy: "Sarah Chen",
+      assignedBy: "David Park",
       orderIndex: 2,
     },
     {
       userId,
       title: "Draft Client Status Update Email",
-      description: `Your manager Sarah Chen needs you to draft a Week 2 progress update email to the client. The recipient is James Morrison, VP of Product at DataFlow Inc. Sarah will review it before sending, so it needs to be polished.
+      description: `Your manager David Park needs you to draft a Week 2 progress update email to the client. The recipient is James Morrison, VP of Product at DataFlow Inc. Sarah will review it before sending, so it needs to be polished.
 
 Open client_email_draft.md — it has a template with instructions on what to include in each section.
 
@@ -1253,7 +1262,7 @@ Open client_email_draft.md — it has a template with instructions on what to in
         "/project/docs/client_email_draft.md",
       ]) as any,
       deadlineAt: new Date(now.getTime() + 1 * 24 * 60 * 60 * 1000),
-      assignedBy: "Sarah Chen",
+      assignedBy: "David Park",
       orderIndex: 3,
     },
   ];
@@ -1267,12 +1276,104 @@ Open client_email_draft.md — it has a template with instructions on what to in
   }
 }
 
+// ═══════════════════════════════════════════════════════════════
+// AGENT EVENTS & ACTIONS (Orchestrator Audit Trail)
+// ═══════════════════════════════════════════════════════════════
+
+export async function createAgentEvent(data: InsertAgentEvent) {
+  const db = await getDb();
+  if (!db) return null;
+  const insertData: Record<string, unknown> = { ...data };
+  if (data.payload) insertData.payload = JSON.stringify(data.payload);
+  const result = await db.insert(agentEvents).values(insertData as any);
+  const rows = await db.select().from(agentEvents).where(eq(agentEvents.id, result[0].insertId)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function getAgentEvent(id: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db.select().from(agentEvents).where(eq(agentEvents.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function updateAgentEvent(id: number, data: Partial<InsertAgentEvent>) {
+  const db = await getDb();
+  if (!db) return;
+  const updateData: Record<string, unknown> = {};
+  if (data.status !== undefined) updateData.status = data.status;
+  if (data.error !== undefined) updateData.error = data.error;
+  if (data.completedAt !== undefined) updateData.completedAt = data.completedAt;
+  await db.update(agentEvents).set(updateData).where(eq(agentEvents.id, id));
+}
+
+export async function getRecentAgentEvents(userId: number, limit = 50) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(agentEvents).where(eq(agentEvents.userId, userId)).orderBy(desc(agentEvents.createdAt)).limit(limit);
+}
+
+export async function createAgentAction(data: InsertAgentAction) {
+  const db = await getDb();
+  if (!db) return null;
+  const insertData: Record<string, unknown> = { ...data };
+  if (data.payload) insertData.payload = JSON.stringify(data.payload);
+  const result = await db.insert(agentActions).values(insertData as any);
+  const rows = await db.select().from(agentActions).where(eq(agentActions.id, result[0].insertId)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function updateAgentAction(id: number, data: Partial<InsertAgentAction>) {
+  const db = await getDb();
+  if (!db) return;
+  const updateData: Record<string, unknown> = {};
+  if (data.status !== undefined) updateData.status = data.status;
+  if (data.error !== undefined) updateData.error = data.error;
+  if (data.executedAt !== undefined) updateData.executedAt = data.executedAt;
+  await db.update(agentActions).set(updateData).where(eq(agentActions.id, id));
+}
+
+export async function getOverdueTasks() {
+  const db = await getDb();
+  if (!db) return [];
+  const now = new Date();
+  return db.select().from(tasks).where(
+    and(
+      lt(tasks.deadlineAt, now),
+      notInArray(tasks.status, ["completed", "overdue"])
+    )
+  );
+}
+
+export async function getRecentAgentActions(userId: number, limit = 20) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(agentActions).where(eq(agentActions.userId, userId)).orderBy(desc(agentActions.createdAt)).limit(limit);
+}
+
+export async function getActionsForEvent(eventId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(agentActions).where(eq(agentActions.eventId, eventId)).orderBy(asc(agentActions.createdAt));
+}
+
+export async function getAgentActionsByType(userId: number, actionType: string, limit = 20) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(agentActions)
+    .where(and(eq(agentActions.userId, userId), eq(agentActions.actionType, actionType)))
+    .orderBy(desc(agentActions.createdAt))
+    .limit(limit);
+}
+
 // ─── Reset Student Data ───
 export async function resetStudentData(userId: number) {
   const db = await getDb();
   if (!db) return;
 
   // Delete in order respecting foreign key constraints
+  await db.delete(agentActions).where(eq(agentActions.userId, userId));
+  await db.delete(agentEvents).where(eq(agentEvents.userId, userId));
   await db.delete(evaluations).where(eq(evaluations.userId, userId));
   await db.delete(submissions).where(eq(submissions.userId, userId));
   await db.delete(messages).where(eq(messages.userId, userId));
@@ -1280,4 +1381,364 @@ export async function resetStudentData(userId: number) {
   await db.delete(workspaceFiles).where(eq(workspaceFiles.userId, userId));
   await db.delete(interviews).where(eq(interviews.userId, userId));
   await db.delete(studentProfiles).where(eq(studentProfiles.userId, userId));
+}
+
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ACADEMIC VALIDATION LAYER
+// ═══════════════════════════════════════════════════════════════════════════════
+
+// ─── Assessments ───
+
+export async function createAssessment(data: InsertAssessment) {
+  const db = await getDb();
+  if (!db) return null;
+  const [result] = await db.insert(assessments).values(data).$returningId();
+  return result;
+}
+
+export async function getUserAssessment(userId: number, type: "pre" | "post") {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db.select().from(assessments)
+    .where(and(eq(assessments.userId, userId), eq(assessments.type, type)))
+    .orderBy(desc(assessments.createdAt))
+    .limit(1);
+  return rows[0] || null;
+}
+
+export async function getUserAssessments(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(assessments)
+    .where(eq(assessments.userId, userId))
+    .orderBy(desc(assessments.createdAt));
+}
+
+// ─── Reflections ───
+
+export async function createReflection(data: InsertReflection) {
+  const db = await getDb();
+  if (!db) return null;
+  const [result] = await db.insert(reflections).values(data).$returningId();
+  return result;
+}
+
+export async function getUserReflections(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(reflections)
+    .where(eq(reflections.userId, userId))
+    .orderBy(desc(reflections.createdAt));
+}
+
+export async function getReflectionForTask(userId: number, taskId: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db.select().from(reflections)
+    .where(and(eq(reflections.userId, userId), eq(reflections.taskId, taskId)))
+    .limit(1);
+  return rows[0] || null;
+}
+
+// ─── Learning Snapshots ───
+
+export async function createLearningSnapshot(data: InsertLearningSnapshot) {
+  const db = await getDb();
+  if (!db) return null;
+  const [result] = await db.insert(learningSnapshots).values(data).$returningId();
+  return result;
+}
+
+export async function getUserLearningSnapshots(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(learningSnapshots)
+    .where(eq(learningSnapshots.userId, userId))
+    .orderBy(learningSnapshots.taskNumber);
+}
+
+export async function getLatestLearningSnapshot(userId: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db.select().from(learningSnapshots)
+    .where(eq(learningSnapshots.userId, userId))
+    .orderBy(desc(learningSnapshots.taskNumber))
+    .limit(1);
+  return rows[0] || null;
+}
+
+// ─── Learning Analytics Computed Metrics ───
+
+export async function computeLearningAnalytics(userId: number) {
+  const snapshots = await getUserLearningSnapshots(userId);
+  const evals = await getUserEvaluations(userId);
+  const allReflections = await getUserReflections(userId);
+  const preAssessment = await getUserAssessment(userId, "pre");
+  const postAssessment = await getUserAssessment(userId, "post");
+  const allTasks = await getUserTasks(userId);
+  const allMessages = await getRecentMessages(userId, 1000);
+
+  if (snapshots.length === 0 && evals.length === 0) {
+    return {
+      hasData: false,
+      taskCount: 0,
+      snapshots: [],
+      kpis: null,
+      prePost: null,
+      trends: null,
+    };
+  }
+
+  // ── KPI Calculations ──
+  const completedTasks = allTasks.filter(t => t.status === "completed");
+  const totalRevisions = snapshots.reduce((s, sn) => s + sn.revisionCount, 0);
+  const totalEscalations = snapshots.reduce((s, sn) => s + sn.escalationCount, 0);
+  const deadlinesMet = snapshots.filter(sn => sn.deadlineMet).length;
+  const studentMessages = allMessages.filter(m => m.isFromUser).length;
+
+  // Skill Growth Delta: difference between first and last snapshot average scores
+  const firstScore = snapshots.length > 0 ? snapshots[0].overallScore : 0;
+  const lastScore = snapshots.length > 0 ? snapshots[snapshots.length - 1].overallScore : 0;
+  const skillGrowthDelta = lastScore - firstScore;
+
+  // Revision Reduction Rate: compare first-half vs second-half revision counts
+  const halfIdx = Math.floor(snapshots.length / 2);
+  const firstHalfRevisions = snapshots.slice(0, Math.max(halfIdx, 1)).reduce((s, sn) => s + sn.revisionCount, 0);
+  const secondHalfRevisions = snapshots.slice(halfIdx).reduce((s, sn) => s + sn.revisionCount, 0);
+  const firstHalfCount = Math.max(halfIdx, 1);
+  const secondHalfCount = Math.max(snapshots.length - halfIdx, 1);
+  const revisionReductionRate = firstHalfCount > 0 && secondHalfCount > 0
+    ? ((firstHalfRevisions / firstHalfCount) - (secondHalfRevisions / secondHalfCount)) / Math.max(firstHalfRevisions / firstHalfCount, 1) * 100
+    : 0;
+
+  // Autonomy Index: decreasing help-seeking over time (lower agent interaction per task = more autonomous)
+  const firstHalfInteractions = snapshots.slice(0, Math.max(halfIdx, 1)).reduce((s, sn) => s + sn.agentInteractionCount, 0) / firstHalfCount;
+  const secondHalfInteractions = snapshots.slice(halfIdx).reduce((s, sn) => s + sn.agentInteractionCount, 0) / secondHalfCount;
+  const autonomyIndex = firstHalfInteractions > 0
+    ? ((firstHalfInteractions - secondHalfInteractions) / firstHalfInteractions) * 100
+    : 0;
+
+  // Time Efficiency: improvement in time-to-completion
+  const timesWithData = snapshots.filter(sn => sn.timeToCompletionMinutes && sn.timeToCompletionMinutes > 0);
+  const firstHalfTime = timesWithData.slice(0, Math.max(Math.floor(timesWithData.length / 2), 1));
+  const secondHalfTime = timesWithData.slice(Math.floor(timesWithData.length / 2));
+  const avgFirstTime = firstHalfTime.length > 0 ? firstHalfTime.reduce((s, sn) => s + (sn.timeToCompletionMinutes || 0), 0) / firstHalfTime.length : 0;
+  const avgSecondTime = secondHalfTime.length > 0 ? secondHalfTime.reduce((s, sn) => s + (sn.timeToCompletionMinutes || 0), 0) / secondHalfTime.length : 0;
+  const timeEfficiencyDelta = avgFirstTime > 0 ? ((avgFirstTime - avgSecondTime) / avgFirstTime) * 100 : 0;
+
+  // Self-Assessment Calibration: correlation between self-scores and actual scores
+  const reflectionsWithEvals = allReflections.filter(r => r.taskId).map(r => {
+    const evalForTask = evals.find(e => e.taskId === r.taskId);
+    return evalForTask ? { selfScore: r.selfScoreQuality, actualScore: evalForTask.overallScore } : null;
+  }).filter(Boolean) as { selfScore: number; actualScore: number }[];
+
+  let calibrationAccuracy = 0;
+  if (reflectionsWithEvals.length > 0) {
+    const totalDiff = reflectionsWithEvals.reduce((s, r) => s + Math.abs(r.selfScore - r.actualScore), 0);
+    calibrationAccuracy = Math.max(0, 100 - (totalDiff / reflectionsWithEvals.length) * 25); // 0 diff = 100%, 4 diff = 0%
+  }
+
+  // ── Pre/Post Comparison ──
+  let prePostComparison = null;
+  if (preAssessment && postAssessment) {
+    const dimensions = [
+      "technicalConfidence", "debuggingConfidence", "architectureConfidence",
+      "communicationConfidence", "deadlineConfidence", "feedbackConfidence", "teamworkConfidence",
+      "workplaceReadiness", "interviewReadiness", "coopReadiness",
+    ] as const;
+
+    const deltas = dimensions.map(dim => ({
+      dimension: dim,
+      pre: (preAssessment as any)[dim] as number,
+      post: (postAssessment as any)[dim] as number,
+      delta: ((postAssessment as any)[dim] as number) - ((preAssessment as any)[dim] as number),
+    }));
+
+    const avgPreScore = deltas.reduce((s, d) => s + d.pre, 0) / deltas.length;
+    const avgPostScore = deltas.reduce((s, d) => s + d.post, 0) / deltas.length;
+
+    prePostComparison = {
+      deltas,
+      avgPreScore: +avgPreScore.toFixed(2),
+      avgPostScore: +avgPostScore.toFixed(2),
+      overallDelta: +(avgPostScore - avgPreScore).toFixed(2),
+      percentImprovement: +((avgPostScore - avgPreScore) / avgPreScore * 100).toFixed(1),
+    };
+  }
+
+  // ── Score Trends (per dimension over time) ──
+  const trends = {
+    overall: snapshots.map(sn => ({ task: sn.taskNumber, score: sn.overallScore })),
+    correctness: snapshots.map(sn => ({ task: sn.taskNumber, score: sn.correctnessScore })),
+    structure: snapshots.map(sn => ({ task: sn.taskNumber, score: sn.structureScore })),
+    reasoning: snapshots.map(sn => ({ task: sn.taskNumber, score: sn.reasoningScore })),
+    completeness: snapshots.map(sn => ({ task: sn.taskNumber, score: sn.completenessScore })),
+    professionalism: snapshots.map(sn => ({ task: sn.taskNumber, score: sn.professionalismScore })),
+    revisions: snapshots.map(sn => ({ task: sn.taskNumber, count: sn.revisionCount })),
+    timeToCompletion: snapshots.filter(sn => sn.timeToCompletionMinutes).map(sn => ({ task: sn.taskNumber, minutes: sn.timeToCompletionMinutes })),
+  };
+
+  return {
+    hasData: true,
+    taskCount: completedTasks.length,
+    snapshots,
+    kpis: {
+      skillGrowthDelta,
+      revisionReductionRate: +revisionReductionRate.toFixed(1),
+      autonomyIndex: +autonomyIndex.toFixed(1),
+      timeEfficiencyDelta: +timeEfficiencyDelta.toFixed(1),
+      calibrationAccuracy: +calibrationAccuracy.toFixed(1),
+      deadlineComplianceRate: snapshots.length > 0 ? +((deadlinesMet / snapshots.length) * 100).toFixed(1) : 100,
+      totalRevisions,
+      totalEscalations,
+      avgScore: evals.length > 0 ? +(evals.reduce((s, e) => s + e.overallScore, 0) / evals.length).toFixed(2) : 0,
+      totalMessages: studentMessages,
+    },
+    prePost: prePostComparison,
+    trends,
+  };
+}
+
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// AGENT WORKFLOWS (Self-Directed Planning)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export async function createAgentWorkflow(data: InsertAgentWorkflow) {
+  const db = await getDb();
+  if (!db) return null;
+  const [result] = await db.insert(agentWorkflows).values(data).$returningId();
+  return result?.id ?? null;
+}
+
+export async function getUserWorkflows(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(agentWorkflows).where(eq(agentWorkflows.userId, userId)).orderBy(desc(agentWorkflows.createdAt));
+}
+
+export async function getActiveWorkflow(userId: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db.select().from(agentWorkflows)
+    .where(and(eq(agentWorkflows.userId, userId), eq(agentWorkflows.status, "active")))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function updateWorkflow(id: number, data: Partial<{ name: string; status: string; steps: any; reasoning: string }>) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(agentWorkflows).set(data as any).where(eq(agentWorkflows.id, id));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// AGENT GOALS (Dynamic Goal Generation)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export async function createAgentGoal(data: InsertAgentGoal) {
+  const db = await getDb();
+  if (!db) return null;
+  const [result] = await db.insert(agentGoals).values(data).$returningId();
+  return result?.id ?? null;
+}
+
+export async function getUserGoals(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(agentGoals).where(eq(agentGoals.userId, userId)).orderBy(desc(agentGoals.createdAt));
+}
+
+export async function getActiveGoals(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(agentGoals)
+    .where(and(eq(agentGoals.userId, userId), eq(agentGoals.status, "active")));
+}
+
+export async function updateGoal(id: number, data: Partial<{ status: string; progressNotes: any; achievedAt: Date }>) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(agentGoals).set(data as any).where(eq(agentGoals.id, id));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// AGENT RULES (Dynamic Rule Definition)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export async function createAgentRule(data: InsertAgentRule) {
+  const db = await getDb();
+  if (!db) return null;
+  const [result] = await db.insert(agentRules).values(data).$returningId();
+  return result?.id ?? null;
+}
+
+export async function getActiveRules(userId?: number) {
+  const db = await getDb();
+  if (!db) return [];
+  if (userId !== undefined) {
+    // Get global rules + student-specific rules
+    return db.select().from(agentRules)
+      .where(and(
+        eq(agentRules.status, "active"),
+        or(isNull(agentRules.userId), eq(agentRules.userId, userId))
+      ))
+      .orderBy(desc(agentRules.priority));
+  }
+  return db.select().from(agentRules)
+    .where(eq(agentRules.status, "active"))
+    .orderBy(desc(agentRules.priority));
+}
+
+export async function getAllRules() {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(agentRules).orderBy(desc(agentRules.createdAt));
+}
+
+export async function updateRule(id: number, data: Partial<{ status: string; appliedCount: number; lastAppliedAt: Date }>) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(agentRules).set(data as any).where(eq(agentRules.id, id));
+}
+
+export async function incrementRuleApplied(id: number) {
+  const db = await getDb();
+  if (!db) return;
+  const rows = await db.select().from(agentRules).where(eq(agentRules.id, id));
+  if (rows[0]) {
+    await db.update(agentRules).set({
+      appliedCount: (rows[0].appliedCount ?? 0) + 1,
+      lastAppliedAt: new Date(),
+    }).where(eq(agentRules.id, id));
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// POLICY OVERRIDES (Agent Consensus Override)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export async function createPolicyOverride(data: InsertPolicyOverride) {
+  const db = await getDb();
+  if (!db) return null;
+  const [result] = await db.insert(policyOverrides).values(data).$returningId();
+  return result?.id ?? null;
+}
+
+export async function getUserPolicyOverrides(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(policyOverrides).where(eq(policyOverrides.userId, userId)).orderBy(desc(policyOverrides.createdAt));
+}
+
+export async function getRecentPolicyOverrides(limit = 20) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(policyOverrides).orderBy(desc(policyOverrides.createdAt)).limit(limit);
+}
+export async function updateOverride(id: number, data: Partial<{ votingAgents: any; consensusReached: boolean; status: string; reasoning: string }>) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(policyOverrides).set(data as any).where(eq(policyOverrides.id, id));
 }

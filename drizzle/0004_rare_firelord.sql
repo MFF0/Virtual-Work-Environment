@@ -1,0 +1,2 @@
+ALTER TABLE `student_profiles` MODIFY COLUMN `managerName` varchar(255) NOT NULL DEFAULT 'David Park';--> statement-breakpoint
+ALTER TABLE `tasks` MODIFY COLUMN `assignedBy` varchar(255) NOT NULL DEFAULT 'David Park';

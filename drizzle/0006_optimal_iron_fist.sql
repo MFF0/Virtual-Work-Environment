@@ -1,0 +1,1 @@
+ALTER TABLE `tasks` MODIFY COLUMN `status` enum('pending','in_progress','submitted','under_review','revision_needed','completed','overdue') NOT NULL DEFAULT 'pending';

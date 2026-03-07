@@ -27,7 +27,7 @@ const channels: Array<{
   color: string;
   initials: string;
 }> = [
-  { id: "manager", name: "Sarah Chen", role: "Senior Manager", icon: Briefcase, color: "bg-primary/20 text-primary", initials: "SC" },
+  { id: "manager", name: "David Park", role: "Project Manager", icon: Briefcase, color: "bg-primary/20 text-primary", initials: "DP" },
   { id: "client", name: "James Morrison", role: "VP of Product, DataFlow", icon: Building2, color: "bg-chart-4/20 text-chart-4", initials: "JM" },
   { id: "senior_consultant", name: "Dr. Alex Rivera", role: "Senior Consultant", icon: GraduationCap, color: "bg-chart-2/20 text-chart-2", initials: "AR" },
 ];

@@ -221,3 +221,87 @@ describe("interview", () => {
     ).rejects.toThrow();
   });
 });
+
+// ─── Agent System ───
+describe("agentSystem", () => {
+  it("profiles requires authentication", async () => {
+    const ctx = createPublicContext();
+    const caller = appRouter.createCaller(ctx);
+    await expect(caller.agentSystem.profiles()).rejects.toThrow();
+  });
+
+  it("profiles returns an array of agent profiles", async () => {
+    const ctx = createAuthContext();
+    const caller = appRouter.createCaller(ctx);
+    const result = await caller.agentSystem.profiles();
+    expect(Array.isArray(result)).toBe(true);
+    expect(result.length).toBeGreaterThan(0);
+    // Each profile should have id, name, role
+    result.forEach((profile: any) => {
+      expect(profile.id).toBeTruthy();
+      expect(profile.name).toBeTruthy();
+      expect(profile.role).toBeTruthy();
+    });
+  });
+
+  it("sharedState requires authentication", async () => {
+    const ctx = createPublicContext();
+    const caller = appRouter.createCaller(ctx);
+    await expect(caller.agentSystem.sharedState()).rejects.toThrow();
+  });
+
+  it("sharedState returns an object with candidateProfile and project", async () => {
+    const ctx = createAuthContext();
+    const caller = appRouter.createCaller(ctx);
+    const result = await caller.agentSystem.sharedState();
+    expect(result).toBeTruthy();
+    expect(result).toHaveProperty("candidateProfile");
+    expect(result).toHaveProperty("project");
+  });
+
+  it("decisionLog requires authentication", async () => {
+    const ctx = createPublicContext();
+    const caller = appRouter.createCaller(ctx);
+    await expect(caller.agentSystem.decisionLog()).rejects.toThrow();
+  });
+
+  it("decisionLog returns an array", async () => {
+    const ctx = createAuthContext();
+    const caller = appRouter.createCaller(ctx);
+    const result = await caller.agentSystem.decisionLog();
+    expect(Array.isArray(result)).toBe(true);
+  });
+
+  it("interAgentMessages requires authentication", async () => {
+    const ctx = createPublicContext();
+    const caller = appRouter.createCaller(ctx);
+    await expect(caller.agentSystem.interAgentMessages()).rejects.toThrow();
+  });
+
+  it("interAgentMessages returns an array", async () => {
+    const ctx = createAuthContext();
+    const caller = appRouter.createCaller(ctx);
+    const result = await caller.agentSystem.interAgentMessages();
+    expect(Array.isArray(result)).toBe(true);
+  });
+
+  it("interAgentMessages accepts optional agentId filter", async () => {
+    const ctx = createAuthContext();
+    const caller = appRouter.createCaller(ctx);
+    const result = await caller.agentSystem.interAgentMessages({ agentId: "hr_agent", limit: 10 });
+    expect(Array.isArray(result)).toBe(true);
+  });
+
+  it("reset requires authentication", async () => {
+    const ctx = createPublicContext();
+    const caller = appRouter.createCaller(ctx);
+    await expect(caller.agentSystem.reset()).rejects.toThrow();
+  });
+
+  it("reset returns success", async () => {
+    const ctx = createAuthContext();
+    const caller = appRouter.createCaller(ctx);
+    const result = await caller.agentSystem.reset();
+    expect(result).toEqual({ success: true });
+  });
+});

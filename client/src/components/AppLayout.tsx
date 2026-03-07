@@ -17,6 +17,7 @@ import {
   LogOut,
   Briefcase,
   Loader2,
+  Activity,
 } from "lucide-react";
 import { useLocation } from "wouter";
 
@@ -24,6 +25,7 @@ const navItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
   { icon: FolderOpen, label: "Workspace", path: "/workspace" },
   { icon: MessageSquare, label: "Messages", path: "/messages" },
+  { icon: Activity, label: "Agents", path: "/agent-activity" },
   { icon: User, label: "Profile", path: "/profile" },
 ];
 

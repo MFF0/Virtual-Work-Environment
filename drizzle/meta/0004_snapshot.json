@@ -1,8 +1,8 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "c1ac9c6f-1af2-4a6f-8088-95535de6e763",
-  "prevId": "1a94469f-c785-4569-b163-0ac08e322e4d",
+  "id": "d8d57265-bd2f-42be-9152-7dca5b64204a",
+  "prevId": "d9491bac-6a5c-4aae-9e3b-241320dc54b7",
   "tables": {
     "evaluations": {
       "name": "evaluations",
@@ -333,7 +333,7 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "default": "'Sarah Chen'"
+          "default": "'David Park'"
         },
         "clientProject": {
           "name": "clientProject",
@@ -534,6 +534,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "linkedFiles": {
+          "name": "linkedFiles",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "deadlineAt": {
           "name": "deadlineAt",
           "type": "timestamp",
@@ -547,7 +554,7 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "default": "'Sarah Chen'"
+          "default": "'David Park'"
         },
         "orderIndex": {
           "name": "orderIndex",

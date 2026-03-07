@@ -7,6 +7,7 @@
  * 3) User interactions (semantic uiEvents: click/type/submit/nav/scroll/etc.)
  *
  * Data is periodically sent to /__manus__/logs
+ * Note: uiEvents are mirrored to sessionEvents for sessionReplay.log
  */
 (function () {
   "use strict";
